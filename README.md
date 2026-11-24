@@ -1,0 +1,165 @@
+# ai-simulink-bridge
+
+用 AI（任何支持 MCP 的客户端）直接驱动本机 MATLAB/Simulink：**改参数 → 跑仿真 → 读电压电流 → 出表出图**，
+全过程由 AI 自己发起，仿真本身仍在本机真实求解。
+
+面向“让 LLM 真的操作仿真软件”这类需求，不是代码补全，也不是把结果复制回聊天窗口。
+
+![architecture](docs/architecture.png)
+
+## 为什么需要它
+
+直接让 AI 写 `sim()` 脚本有三个麻烦：MATLAB 冷启动慢（每次 15–25 s）、模型参数藏在块路径里、
+结果是一堆 MATLAB 对象没法直接回给模型。这个项目把这三件事收进一个可复用的连接层：
+
+| 层 | 做什么 | 在哪运行 |
+|---|---|---|
+| AI 模型 | 决定参数、判读结果、下结论 | 云端 |
+| Agent 宿主 | 提供 MCP 工具通道（DSH / Codex / Claude Desktop…） | 本机 |
+| `aibridge` | 持久 MATLAB 会话、语义化操作、结果序列化、审计日志 | 本机 |
+| MATLAB/Simulink | 电路求解 | 本机 |
+
+- **持久会话**：引擎启动 11 s、模型加载 9 s 只付一次，之后每个工况 3–5 s。
+- **只覆盖参数**：用 `Simulink.SimulationInput` 改参数，`.slx` 不会被写脏。
+- **语义接口**：AI 说“α = 30°”，不关心 `FeedforwardControl/Config` 在第几个块里。
+- **可审计**：每次调用写进 `logs/trace.jsonl`（时间、来源、耗时、参数、结果摘要）。
+
+## 快速开始
+
+前置：Windows + MATLAB（Simulink + Simscape Electrical）+ Python 3.9–3.12。
+
+```powershell
+git clone <this repo> ai-simulink-bridge
+cd ai-simulink-bridge
+powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_env.ps1
+
+.venv\Scripts\python.exe -m aibridge up                 # 起守护进程（热 MATLAB）
+.venv\Scripts\python.exe -m aibridge call ping          # 应打印 MATLAB 版本
+.venv\Scripts\python.exe -m aibridge call run.case --json '{"alpha": 30}'
+.venv\Scripts\python.exe -m aibridge down
+```
+
+`run.case` 返回 `meanUd ≈ 443.13 V`（三相全控桥、阻性负载、α=30°，理论值 445.83 V）。
+完整的三工况对比写好了脚本：
+
+```powershell
+.venv\Scripts\python.exe examples\three_phase_bridge\exp2_alpha_sweep.py
+```
+
+离线环境：`setup_env.ps1 -Offline`，引擎从 `<MATLABROOT>\extern\engines\python` 直接复制，
+不联网也能装（画图需要 numpy/matplotlib，离线时需自备）。
+
+## 接 AI 客户端（MCP）
+
+服务端命令统一是 `<repo>\.venv\Scripts\python.exe` + `<repo>\scripts\mcp_launch.py`。
+客户端超时要给足（首次起 MATLAB 10–15 s，首次仿真含编译 30–45 s），建议 600–900 s。
+
+DSH（`cordis.patch.yml`）：
+
+```yaml
+- insert:
+    - id: mcp-aibridge-matlab
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: aibridge-matlab
+        transport: stdio
+        command: '<repo>\.venv\Scripts\python.exe'
+        args: ['<repo>\scripts\mcp_launch.py']
+        toolCallTimeoutMs: 900000
+```
+
+Codex（`~/.codex/config.toml`）：
+
+```toml
+[mcp_servers.aibridge]
+command = '<repo>\.venv\Scripts\python.exe'
+args = ["<repo>\\scripts\\mcp_launch.py"]
+tool_timeout_sec = 900
+startup_timeout_sec = 60
+```
+
+接好后会多出 20 个 `aib_*` 工具：`aib_ping`、`aib_model_open`、`aib_model_blocks`、`aib_run_case`、
+`aib_compare`、`aib_plot_compare`、`aib_block_set`、`aib_block_highlight` …
+
+## 作为 skill 使用
+
+`skill/SKILL.md` 是给 AI 代理看的操作手册（带 `references/` 渐进披露：安装、操作清单、
+模型约定、踩坑记录）。把 `skill/` 放进你的 skills 目录，或直接让代理读它，代理就知道
+先 `ping` 验证、再逐点 `run.case`、最后 `compare` 出结论，而不是自己编数字。
+
+## 在已经打开的 Simulink 里工作（attach）
+
+不想让 AI 另起一个看不见的 MATLAB？让现有会话可共享，然后让它连上来：
+
+```matlab
+matlab.engine.shareEngine
+```
+
+```powershell
+$env:AIBRIDGE_MODE = "attach"
+.venv\Scripts\python.exe -m aibridge up
+.venv\Scripts\python.exe -m aibridge call block.highlight --json '{"block":"UniversalBridge"}'
+```
+
+模型开在**你的** Simulink 窗口里，改参数时对应块会高亮；`aibridge down` 只断开连接，
+不会关掉你的 MATLAB（实测：主进程仍在，pid 不变）。
+
+## 主要操作
+
+| 操作 | 用途 |
+|---|---|
+| `ping` | 连通性 + 会话模式（start/attach）+ MATLAB pid |
+| `model.open` / `model.info` | 加载模型，返回求解器、步长、控制参数块、日志信号 |
+| `model.blocks` | 按深度列块（结构浏览） |
+| `run.case` | 改参数 + 跑仿真 + 取指标 + 落波形 CSV |
+| `compare` / `table.write` / `plot.compare` | 对比表、CSV、三合一对比图 |
+| `block.get` / `block.set` / `block.highlight` | 块级参数读写与高亮（默认不写盘） |
+| `trace.tail` | 最近的调用审计 |
+| `quit` | 关会话（attach 模式只断开） |
+
+完整参数与返回字段见 [`skill/references/ops.md`](skill/references/ops.md)。
+
+## 示例结果
+
+三相全控桥、阻性负载 20 Ω、相电压 220 V、统计窗口 0.14–0.20 s：
+
+| α/(°) | Ud/V | Id/A | 理论值/V | 偏差 |
+|---|---|---|---|---|
+| 30 | 443.13 | 22.157 | 445.83 | −0.61% |
+| 60 | 254.94 | 12.747 | 257.40 | −0.96% |
+| 90 | 67.86 | 3.393 | 68.97 | −1.61% |
+
+α = 90° 时阻性负载已进入**断续导通**，若继续用连续段公式 `2.34U₂cosα` 会算出 0 V——
+这也是 skill 里专门强调“先看 `conductionRatio` 再套公式”的原因。
+
+## 仓库结构
+
+```
+src/aibridge/        连接层（会话、语义操作、MCP/CLI 前端、分析、审计）
+matlab/              MATLAB 侧被调函数（加载、块定位、单工况仿真、框图导出、块读写）
+skill/               SKILL.md + references/（给 AI 代理的操作手册）
+examples/three_phase_bridge/   示例模型与两个示例脚本
+scripts/             守护进程启停、MCP 启动器、引擎自检、离线 .pth 与 _arch.txt 工具
+tests/               不依赖 MATLAB 的单元测试（CI 跑这些）
+docs/                架构图、中文教程
+```
+
+## 已知限制
+
+- 只在 Windows + R2024b 上验证过；Linux/macOS 需改写 PowerShell 脚本（Python 部分与平台无关）。
+- 依赖 MATLAB 的 Python 引擎版本窗口（R2024b 为 3.9–3.12）。
+- 同一时间只应有一个引擎占用许可：CLI 守护进程与 MCP 服务器二选一，或全用 attach。
+- MATLAB 在 `pause` / 模态对话框中无法接受连接（有 180 s 握手超时保护）。
+- 示例模型只覆盖阻性负载；带反电动势或滤波电感需要改 `matlab/aib_run_case.m` 的判据。
+
+## 开发
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s tests -v    # 22 个用例，不需要 MATLAB
+```
+
+CI 见 `.github/workflows/ci.yml`（3.9–3.12 矩阵，只跑不依赖 MATLAB 的测试）。
+
+## License
+
+MIT，见 [LICENSE](LICENSE)。

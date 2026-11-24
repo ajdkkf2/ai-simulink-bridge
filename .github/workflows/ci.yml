@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: python ${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.9", "3.10", "3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: install package (no MATLAB engine on CI)
+        # matlabengine is installed from a MATLAB installation and is not a
+        # declared dependency, so the CI installs the package without it.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e . --no-deps
+          python -m pip install numpy matplotlib pandas
+
+      - name: unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: import check
+        run: python -c "import aibridge, aibridge.ops, aibridge.cli, aibridge.mcp_server; print(aibridge.__version__)"

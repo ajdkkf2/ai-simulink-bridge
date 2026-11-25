@@ -81,6 +81,50 @@ startup_timeout_sec = 60
 接好后会多出 20 个 `aib_*` 工具：`aib_ping`、`aib_model_open`、`aib_model_blocks`、`aib_run_case`、
 `aib_compare`、`aib_plot_compare`、`aib_block_set`、`aib_block_highlight` …
 
+## 自带 agent：一把 API Key 直接跑（不需要任何桌面客户端）
+
+不想装 MCP 客户端？仓库里带了一个 200 行的 agent 循环，直接调 OpenAI 兼容的
+`/chat/completions`（DeepSeek、OpenAI、通义千问、Moonshot、本地 vLLM/Ollama 都行），
+把 20 个操作当作 function-calling 工具发给模型：
+
+```powershell
+$env:AIBRIDGE_LLM_API_KEY = "sk-..."          # 或 OPENAI_API_KEY / DEEPSEEK_API_KEY
+$env:AIBRIDGE_LLM_BASE_URL = "https://api.deepseek.com"   # 默认值
+$env:AIBRIDGE_LLM_MODEL    = "deepseek-chat"              # 默认值
+
+.venv\Scripts\python.exe -m aibridge.agent "用三相全控桥跑 α=30/45/60，和理论值对比，出图"
+```
+
+跑起来长这样（真实的调用与返回，不是演示文案）：
+
+```
+[tool] aib_ping {}
+[result] {"matlabVersion": "24.2.0.2740171 (R2024b) Update 1", "sessionMode": "start", ...}
+[tool] aib_run_case {"alpha": 45}
+[result] {"alphaApplied": 45, "meanUd": 361.31, "theoryUd": 364.02, "errorPct": -0.75, ...}
+...
+[final] 三个工况的平均输出为 443.13 / 361.31 / 254.94 V ……
+```
+
+换别的厂商只改两个环境变量：
+
+```powershell
+# OpenAI
+$env:AIBRIDGE_LLM_BASE_URL = "https://api.openai.com"; $env:AIBRIDGE_LLM_MODEL = "gpt-4.1"
+# 本地 Ollama（OpenAI 兼容模式）
+$env:AIBRIDGE_LLM_BASE_URL = "http://127.0.0.1:11434/v1"; $env:AIBRIDGE_LLM_MODEL = "qwen2.5"
+```
+
+没有 Key 也能先验证工具链路（回放固定脚本，不联网）：
+
+```powershell
+.venv\Scripts\python.exe -m aibridge.agent --scripted
+```
+
+实现只有四个文件：`agent/llm.py`（HTTP + tool calling）、`agent/tools.py`（把 ops 转成工具 schema）、
+`agent/loop.py`（循环与脚本化替身）、`agent/__main__.py`（CLI）。要接自己的模型，
+实现一个带 `chat(messages, tools)` 方法的类即可，参考 `ScriptedClient`。
+
 ## 作为 skill 使用
 
 `skill/SKILL.md` 是给 AI 代理看的操作手册（带 `references/` 渐进披露：安装、操作清单、

@@ -81,6 +81,29 @@ startup_timeout_sec = 60
 接好后会多出 20 个 `aib_*` 工具：`aib_ping`、`aib_model_open`、`aib_model_blocks`、`aib_run_case`、
 `aib_compare`、`aib_plot_compare`、`aib_block_set`、`aib_block_highlight` …
 
+## 图形界面：本机网页控制台
+
+不想敲命令就用这个，浏览器里点按钮：
+
+```powershell
+.venv\Scripts\python.exe -m aibridge.webui          # 自动打开 http://127.0.0.1:8770
+```
+
+页面上四件事：
+
+| 按钮 | 做什么 |
+|---|---|
+| 连接 MATLAB | 启动/复用会话，状态栏显示 MATLAB 版本 |
+| 运行仿真 | 用你填的 α 跑一次，刷新结果表并提示偏差 |
+| 汇总对比 | 重新拉取对比表（含理论值与偏差） |
+| 生成对比图 | 三联图直接显示在页面上 |
+| 导出 CSV | 结果表落盘到 `runs/` |
+
+左下角是调用日志，和 `logs/trace.jsonl` 同源——**这份日志就是"AI/程序真的在操作软件"的证据**。
+控制台只调用普通操作（`ping` / `run.case` / `compare` / `plot.compare`），所以和 CLI、MCP 行为完全一致。
+
+注意：它自己会占一个 MATLAB 会话，别和别的守护进程同时开。
+
 ## 自带 agent：一把 API Key 直接跑（不需要任何桌面客户端）
 
 不想装 MCP 客户端？仓库里带了一个 200 行的 agent 循环，直接调 OpenAI 兼容的

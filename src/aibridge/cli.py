@@ -73,6 +73,11 @@ def main(argv=None) -> int:
 
     sub.add_parser("mcp", help="serve the MCP stdio front end (used by MCP clients)")
 
+    p_web = sub.add_parser("webui", help="open the local web console in a browser")
+    p_web.add_argument("--port", type=int, default=8770)
+    p_web.add_argument("--no-browser", action="store_true")
+    p_web.add_argument("--model", default=None)
+
     args = parser.parse_args(argv)
 
     if args.command == "serve":
@@ -110,6 +115,11 @@ def main(argv=None) -> int:
     if args.command == "mcp":
         from .mcp_server import main as mcp_main
         return mcp_main()
+
+    if args.command == "webui":
+        from .webui import serve as serve_webui
+        return serve_webui(port=args.port, open_browser=not args.no_browser,
+                           model_path=Path(args.model) if args.model else None)
 
     if args.command in ("call", "run"):
         try:

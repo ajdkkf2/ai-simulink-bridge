@@ -7,6 +7,7 @@ know block paths, MATLAB types or Simulink APIs.
 from __future__ import annotations
 
 import json
+import shutil
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -200,6 +201,42 @@ def _block_highlight(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
         raise OpError("block is required")
     return bridge.session.call_json("aib_block_highlight", model, block,
                                     bool(args.get("on", True)), timeout=60.0)
+
+
+@op("model.build",
+    "从零创建电路模型（不是复制模板）：MATLAB 侧用 add_block/add_line 搭出三相不控整流"
+    "（电源 + 二极管桥 + 阻性负载 + 测量 + powergui），配好求解器、跑一次仿真，"
+    "返回输出指标与对理论值 1.35U_ll 的偏差，并导出模型框图 PNG。"
+    "kind=\"copy\" 时改为复制当前示例模型作为新文件。",
+    {"type": "object",
+     "properties": {
+         "kind": {"type": "string", "enum": ["rectifier", "copy"],
+                  "description": "rectifier=从零搭三相不控整流；copy=复制示例模型"},
+         "name": {"type": "string", "description": "新模型名（不含扩展名）"}}},
+    timeout=900.0)
+def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
+    kind = (_str(args, "kind") or "rectifier").lower()
+    name = _str(args, "name") or ("ai_built_rectifier" if kind == "rectifier" else "copied_model")
+    if kind == "copy":
+        source = bridge.model_path
+        if not source or not Path(source).is_file():
+            raise OpError("no model to copy: call model.open first")
+        target = bridge.results_dir / (name + ".slx")
+        shutil.copy2(source, target)
+        return {"kind": "copy", "model": name, "file": str(target), "source": str(source)}
+    if kind != "rectifier":
+        raise OpError("kind must be 'rectifier' or 'copy', got %r" % kind)
+
+    bridge.session.start()
+    result = bridge.session.call_json("aib_build_rectifier", name,
+                                      str(bridge.results_dir), timeout=880.0)
+    try:                                   # a picture of what was just built
+        png = bridge.results_dir / (name + ".png")
+        bridge.session.call_json("aib_model_snapshot", name, str(png), timeout=180.0)
+        result["png"] = str(png)
+    except Exception:
+        pass
+    return result
 
 
 @op("run.case",

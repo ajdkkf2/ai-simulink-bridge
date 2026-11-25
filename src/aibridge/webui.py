@@ -81,6 +81,14 @@ PAGE = r"""<!doctype html>
       <div class="hint" id="hint"></div>
     </section>
     <section style="margin-top:16px">
+      <h2>模型</h2>
+      <button id="btnBuild">从零建整流模型</button>
+      <button id="btnCopy">复制示例模型</button>
+      <div class="hint" id="buildHint"></div>
+      <img id="modelPng" style="display:none;max-width:100%;margin-top:8px;
+           border:1px solid var(--line);border-radius:8px" alt="新建模型框图">
+    </section>
+    <section style="margin-top:16px">
       <h2>调用日志</h2>
       <pre id="log">（连接后开始记录）</pre>
     </section>
@@ -110,7 +118,10 @@ async function api(path, body) {
   return await r.json();
 }
 function setHint(text, cls) { const h=$('hint'); h.textContent=text; h.className='hint '+(cls||''); }
-function busy(on) { ['btnRun','btnCompare','btnPlot','btnCsv','btnConn','btnDisc','alpha']
+function setBuildHint(text, cls) { const h=$('buildHint'); h.textContent=text;
+                                   h.className='hint '+(cls||''); }
+function busy(on) { ['btnRun','btnCompare','btnPlot','btnCsv','btnConn','btnDisc',
+                     'btnBuild','btnCopy','alpha']
                      .forEach(id => $(id).disabled = on); }
 
 async function refreshStatus() {
@@ -208,6 +219,35 @@ $('btnRun').onclick = runCase;
 $('btnCompare').onclick = compare;
 $('btnPlot').onclick = plot;
 $('btnCsv').onclick = exportCsv;
+
+async function buildModel() {
+  busy(true); setBuildHint('正在从零搭建模型并仿真…（约 1 分钟）');
+  try {
+    const r = await api('/api/call', {op:'model.build', args:{kind:'rectifier'}});
+    if (!r.ok) throw new Error(r.error);
+    const m = r.result;
+    if (m.ok === false) throw new Error(m.error);
+    setBuildHint(`已生成 ${m.model}.slx：Ud=${m.meanUd.toFixed(2)} V，理论 ${m.theoryUd} V，` +
+                 `偏差 ${m.errorPct.toFixed(2)}%`, 'ok');
+    if (m.png_url) {
+      const img = $('modelPng');
+      img.src = m.png_url + '?t=' + Date.now();
+      img.style.display = 'block';
+    }
+  } catch (e) { setBuildHint('建模失败：' + e.message, 'err'); }
+  busy(false); refreshStatus(); refreshLog();
+}
+async function copyModel() {
+  busy(true); setBuildHint('正在复制示例模型…');
+  try {
+    const r = await api('/api/call', {op:'model.build', args:{kind:'copy'}});
+    if (!r.ok) throw new Error(r.error);
+    setBuildHint('已复制到 ' + r.result.file, 'ok');
+  } catch (e) { setBuildHint('复制失败：' + e.message, 'err'); }
+  busy(false); refreshLog();
+}
+$('btnBuild').onclick = buildModel;
+$('btnCopy').onclick = copyModel;
 
 refreshStatus().then(refreshRuns).then(refreshLog);
 setInterval(() => { refreshStatus(); refreshLog(); }, 3000);

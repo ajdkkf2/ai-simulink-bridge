@@ -98,11 +98,37 @@ startup_timeout_sec = 60
 | 汇总对比 | 重新拉取对比表（含理论值与偏差） |
 | 生成对比图 | 三联图直接显示在页面上 |
 | 导出 CSV | 结果表落盘到 `runs/` |
+| **从零建整流模型** | 程序化 `add_block`/`add_line` 搭出三相不控整流，自动跑一次并与 `1.35·U_ll` 比对 |
+| 复制示例模型 | 把当前示例 `.slx` 另存为新文件，作为自己改电路的起点 |
 
 左下角是调用日志，和 `logs/trace.jsonl` 同源——**这份日志就是"AI/程序真的在操作软件"的证据**。
-控制台只调用普通操作（`ping` / `run.case` / `compare` / `plot.compare`），所以和 CLI、MCP 行为完全一致。
+控制台只调用普通操作（`ping` / `run.case` / `compare` / `plot.compare` / `model.build`），
+所以和 CLI、MCP 行为完全一致。
 
 注意：它自己会占一个 MATLAB 会话，别和别的守护进程同时开。
+
+## 任务三：让程序从零建电路模型
+
+`model.build` 不是复制模板，而是真的用 Simulink API 逐块搭：三相电源 → 二极管桥 → 电流传感器 →
+阻性负载，配上电压测量、To Workspace 与 powergui，设好求解器后直接仿真，再和理论值比对。
+建完会留一个 `runs/ai_built_rectifier.slx` 和框图 PNG。
+
+```powershell
+.venv\Scripts\python.exe -m aibridge call model.build --json '{"kind":"rectifier"}'
+```
+
+实测（本机，R2024b）：
+
+```
+model=ai_built_rectifier  meanUd=512.67 V  theory=513 V  errorPct=-0.065%  10001 samples
+```
+
+偏差 0.065%——说明模型结构、接线和求解器设置都是对的，不是"能跑但算错"。
+
+![built model](docs/ai_built_rectifier.png)
+
+想建带触发的全控桥（需要 PLL 同步）建议走 MathWorks 的 Simulink Agentic Toolkit，
+用 `--satk` 把它的 `model_edit` 接进来；本仓库的从零建模型定位是"不依赖外部工具也能跑通的闭环"。
 
 ## 自带 agent：一把 API Key 直接跑（不需要任何桌面客户端）
 

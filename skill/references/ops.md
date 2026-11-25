@@ -14,6 +14,7 @@ CLI 里用原名：`aibridge call run.case --json '{"alpha":30}'`。
 | `model.blocks` | `depth?`（默认 1） | `count`、`blocks`（`路径 \| 类型 \| 掩码类型`） |
 | `model.snapshot` | `outPng?` | `png`、`bytes` |
 | `model.close` | — | `closed`（不保存） |
+| `model.build` | `kind`（`rectifier` / `copy`）、`name?` | 从零搭三相不控整流并仿真验证（返回 `meanUd`、`theoryUd`、`errorPct`、`png`）；`copy` 则复制当前示例模型 |
 
 ## 仿真
 

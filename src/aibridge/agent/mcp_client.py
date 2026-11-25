@@ -147,6 +147,12 @@ class McpServer:
                 proc.kill()
             except Exception:
                 pass
+        for stream in (proc.stdout, proc.stderr):
+            try:
+                if stream:
+                    stream.close()
+            except Exception:
+                pass
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
         return "<McpServer %s tools=%d>" % (self.name, len(self.tools))

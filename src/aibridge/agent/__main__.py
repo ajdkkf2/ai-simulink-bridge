@@ -47,6 +47,8 @@ def main(argv=None) -> int:
                         help="接入 MathWorks Simulink Agentic Toolkit（model_edit 等 9 个工具）")
     parser.add_argument("--list-tools", action="store_true", help="只打印可用工具后退出")
     parser.add_argument("--scripted", action="store_true", help="不用 API，回放固定脚本验证工具链路")
+    parser.add_argument("--verify", action="store_true",
+                        help="验证闸门：没跑出 aib_sim_verify ok=true 就不接受结论")
     parser.add_argument("--quiet", action="store_true", help="只打印最终结论")
     args = parser.parse_args(argv)
 
@@ -92,7 +94,7 @@ def main(argv=None) -> int:
     try:
         result = run_agent(task, client, bridge, max_steps=args.max_steps,
                            verbose=not args.quiet, system_prompt=system_prompt,
-                           servers=servers)
+                           servers=servers, require_verify=args.verify)
     except LlmError as exc:
         print("\n[LLM error] %s" % exc, file=sys.stderr)
         print("提示：设置 AIBRIDGE_LLM_API_KEY，或先用 --scripted 验证工具链路。", file=sys.stderr)
@@ -105,7 +107,9 @@ def main(argv=None) -> int:
     if not args.quiet and result["answer"]:
         print("\n=== 结论 ===\n" + result["answer"].strip())
     print("\n工具调用轮数: %d" % result["steps"])
-    return 0 if result["answer"] else 1
+    if args.verify:
+        print("验证: %s" % ("通过" if result.get("verified") else "未通过"))
+    return 0 if result["answer"] and (result.get("verified", True) or not args.verify) else 1
 
 
 if __name__ == "__main__":

@@ -239,6 +239,74 @@ def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
     return result
 
 
+@op("model.measure",
+    "跑任意模型并取出它记录的直流侧信号（约定日志变量 ud / id）。"
+    "用于验证程序/AI 自己搭出来的模型：不跑就不知道数对不对。",
+    {"type": "object",
+     "properties": {
+         "model": {"type": "string", "description": "模型名或 .slx 路径（默认当前模型）"},
+         "window": {"type": "array", "items": {"type": "number"},
+                    "description": "统计窗口 [t0,t1] 秒；省略则取最后 0.1 s"}}},
+    timeout=900.0)
+def _model_measure(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
+    model = _str(args, "model") or bridge.model
+    if not model:
+        raise OpError("no model: pass model or call model.open first")
+    window = args.get("window") or [float("nan"), float("nan")]
+    return bridge.session.call_json("aib_measure_model", model,
+                                    float(window[0]), float(window[1]), timeout=880.0)
+
+
+@op("sim.verify",
+    "验证闸门：实际运行模型 → 取指标 → 与期望值/表达式比对（默认容差 5%），"
+    "返回 ok、实际值、期望值、偏差和“偏低/偏高”的排查提示。"
+    "expected 可以写数字，也可以写表达式，如 \"1.35*u_ll\"、\"2.34*u2*cos(radians(alpha))\"。",
+    {"type": "object",
+     "properties": {
+         "model": {"type": "string", "description": "模型名或路径（默认当前模型）"},
+         "metric": {"type": "string", "enum": ["meanUd", "meanId", "peakId", "rippleUd"],
+                    "description": "要校验的指标，默认 meanUd"},
+         "expected": {"description": "期望值：数字或表达式（u_ll / u2 / alpha 可用）"},
+         "tol": {"type": "number", "description": "允许的相对偏差百分比，默认 5"},
+         "alpha": {"type": "number", "description": "表达式里用得到的触发角，默认 30"},
+         "window": {"type": "array", "items": {"type": "number"},
+                    "description": "统计窗口 [t0,t1] 秒"}},
+     "required": ["expected"]}, timeout=900.0)
+def _sim_verify(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
+    if "expected" not in args:
+        raise OpError("expected is required (a number or an expression like 1.35*u_ll)")
+    model = _str(args, "model") or bridge.model
+    if not model:
+        raise OpError("no model: pass model or call model.open first")
+    metric = _str(args, "metric") or "meanUd"
+    if metric not in ("meanUd", "meanId", "peakId", "rippleUd"):
+        raise OpError("unsupported metric %r" % metric)
+    tol = _float(args, "tol", 5.0)
+    window = args.get("window") or [float("nan"), float("nan")]
+
+    measured = bridge.session.call_json("aib_measure_model", model,
+                                        float(window[0]), float(window[1]),
+                                        timeout=880.0)
+    if not measured.get("ok"):
+        return {"ok": False, "metric": metric, "model": measured.get("model", model),
+                "error": measured.get("error", "measurement failed"),
+                "signals": measured.get("signals", []),
+                "hint": "模型要先把直流侧信号记成 ud / id（To Workspace 或信号日志）"}
+
+    actual = measured.get(metric)
+    if actual is None or actual != actual:      # None or NaN
+        return {"ok": False, "metric": metric, "model": model,
+                "error": "%s is not available in this model" % metric,
+                "signals": measured.get("signals", [])}
+
+    verdict = analysis.verify_metric(actual, args["expected"], tol,
+                                     values={"alpha": _float(args, "alpha", 30.0)})
+    verdict.update({"metric": metric, "model": measured.get("model", model),
+                    "signals": measured.get("signals", []),
+                    "window": measured.get("window")})
+    return verdict
+
+
 @op("run.case",
     "核心操作：设置触发角、运行一次 Simulink 仿真、返回输出电压/电流指标并导出波形 CSV。"
     "等价于“改参数 + 跑仿真 + 读结果”一条龙，模型文件不会被修改（用 SimulationInput 覆盖参数）。",

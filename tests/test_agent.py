@@ -118,5 +118,76 @@ class SatkConfigTest(unittest.TestCase):
         self.assertTrue(server.command.lower().endswith("matlab-mcp-server.exe"))
 
 
+class VerifyGateTest(unittest.TestCase):
+    """With require_verify, the model may not conclude before a passing check."""
+
+    def _call(self, name, args, cid="c1"):
+        return {"role": "assistant", "content": None,
+                "tool_calls": [{"id": cid, "type": "function",
+                                "function": {"name": name,
+                                             "arguments": json.dumps(args)}}]}
+
+    def test_gate_forces_a_verification_call(self):
+        script = [
+            {"role": "assistant", "content": "模型建好了，没问题。"},      # 没有验证就想收工
+            self._call("aib_sim_verify", {"expected": "1.35*u_ll"}),
+            {"role": "assistant", "content": "实测 Ud=512.7 V，偏差 -0.06%，通过。"},
+        ]
+        client = agent.ScriptedClient(script)
+        seen = []
+
+        def fake_dispatch(bridge, local, name, args, remote=None):
+            seen.append(name)
+            if name == "aib_sim_verify":
+                return {"ok": True, "actual": 512.67, "expected": 513.0, "errorPct": -0.06}
+            return {"ok": True}
+
+        result = agent.run_agent("建个模型", client, _FakeBridge(), verbose=False,
+                                 require_verify=True, dispatch=fake_dispatch)
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["nudges"], 1)
+        self.assertEqual(seen, ["aib_sim_verify"])
+        self.assertIn("通过", result["answer"])
+
+    def test_gate_gives_up_after_max_nudges(self):
+        script = [{"role": "assistant", "content": "随便吧，就这样。"}] * 5
+        client = agent.ScriptedClient(script)
+        result = agent.run_agent("建个模型", client, _FakeBridge(), verbose=False,
+                                 require_verify=True, max_nudges=2,
+                                 dispatch=lambda *a, **k: {"ok": True})
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["nudges"], 2)
+        self.assertIn("就这样", result["answer"])
+
+    def test_without_gate_no_verification_required(self):
+        client = agent.ScriptedClient([{"role": "assistant", "content": "完成"}])
+        result = agent.run_agent("随便", client, _FakeBridge(), verbose=False)
+        self.assertFalse(result["verified"])
+        self.assertEqual(result["nudges"], 0)
+
+
+class VerifyMathTest(unittest.TestCase):
+    def test_expression_targets(self):
+        from aibridge import analysis
+        self.assertAlmostEqual(analysis.eval_expected("1.35*u_ll"), 513.0, places=3)
+        self.assertAlmostEqual(analysis.eval_expected("2.34*u2*cos(radians(alpha))",
+                                                      {"alpha": 60}), 257.4, places=1)
+
+    def test_pass_and_fail(self):
+        from aibridge import analysis
+        good = analysis.verify_metric(512.67, "1.35*u_ll", 1.0)
+        self.assertTrue(good["ok"])
+        bad = analysis.verify_metric(100, "1.35*u_ll", 5.0)
+        self.assertFalse(bad["ok"])
+        self.assertIn("偏低", bad["hint"])
+
+    def test_rejects_code_injection(self):
+        from aibridge import analysis
+        for expr in ("__import__('os').system('echo hi')", "open('x')",
+                     "(lambda: 1)()"):
+            with self.assertRaises((ValueError, SyntaxError)):
+                analysis.eval_expected(expr)
+
+
 if __name__ == "__main__":
     unittest.main()

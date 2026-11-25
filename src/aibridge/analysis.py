@@ -6,6 +6,7 @@ Python where the agent can also inspect the numbers.
 """
 from __future__ import annotations
 
+import ast
 import csv
 import math
 from pathlib import Path
@@ -194,3 +195,71 @@ def plot_single(run: Dict[str, Any], out_png: Path) -> Path:
     fig.savefig(out_png, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return out_png
+
+
+# --------------------------------------------------------------- verification
+_ALLOWED_NAMES = {"u_ll", "u2", "alpha", "pi", "radians", "degrees",
+                  "cos", "sin", "sqrt", "abs", "min", "max"}
+_ALLOWED_FUNCS = {"radians", "degrees", "cos", "sin", "sqrt", "abs", "min", "max"}
+
+
+def eval_expected(expression: str, values: Optional[Dict[str, float]] = None) -> float:
+    """Evaluate a small arithmetic expression safely (no builtins, whitelist).
+
+    Examples: ``"1.35*u_ll"``, ``"2.34*u2*cos(radians(alpha))"``, ``"513"``.
+    """
+    namespace = {"pi": math.pi, "u_ll": 380.0, "u2": 220.0, "alpha": 30.0,
+                 "radians": math.radians, "degrees": math.degrees,
+                 "cos": math.cos, "sin": math.sin, "sqrt": math.sqrt,
+                 "abs": abs, "min": min, "max": max}
+    namespace.update(values or {})
+    tree = ast.parse(str(expression), mode="eval")
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            if node.id not in _ALLOWED_NAMES:
+                raise ValueError("name %r is not allowed" % node.id)
+        elif isinstance(node, ast.Call):
+            if not isinstance(node.func, ast.Name) or node.func.id not in _ALLOWED_FUNCS:
+                raise ValueError("only %s may be called" % ", ".join(sorted(_ALLOWED_FUNCS)))
+        elif isinstance(node, (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant,
+                              ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Pow,
+                              ast.USub, ast.UAdd, ast.Load, ast.Store)):
+            continue
+        else:
+            raise ValueError("unsupported syntax: %s" % type(node).__name__)
+
+    return float(eval(compile(tree, "<expected>", "eval"),  # noqa: S307 - validated
+                      {"__builtins__": {}}, namespace))
+
+
+def verify_metric(actual: float, expected: Any, tol_pct: float = 5.0,
+                  values: Optional[Dict[str, float]] = None) -> Dict[str, Any]:
+    """Compare a measured metric with a target (number or expression)."""
+    if isinstance(expected, str):
+        target = eval_expected(expected, values)
+        shown = expected
+    else:
+        target = float(expected)
+        shown = target
+    if target == 0:
+        raise ValueError("expected value must be non-zero")
+    error = (float(actual) - target) / target * 100.0
+    ok = abs(error) <= abs(tol_pct)
+    return {
+        "ok": ok,
+        "actual": round(float(actual), 3),
+        "expected": round(target, 3),
+        "expectedExpr": shown,
+        "errorPct": round(error, 3),
+        "tolPct": tol_pct,
+        "hint": "" if ok else _verify_hint(error),
+    }
+
+
+def _verify_hint(error: float) -> str:
+    if error < 0:
+        return ("输出偏低：检查触发角是否真的生效、器件是否用理想开关、"
+                "统计窗口是否落在稳态、负载是否比预期大")
+    return ("输出偏高：检查电源幅值/相数、脉冲是否重复触发、负载是否偏小、"
+            "统计窗口是否包含启动暂态")

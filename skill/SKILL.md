@@ -91,7 +91,20 @@ aib_block_highlight {block: "Config"}            # 让用户看见
 - 与理论值偏差超过 5% 时先别下结论，检查：触发角是否生效、统计窗口是否在稳态、
   负载是否已进入断续区。
 
-## 6. 失败时的顺序
+## 6. 建模型（任务三）
+
+要建/改模型，用 SATK 的 `model_edit`（见第 2 节的 `--satk` 或 MCP 配置），但**建完必须验证**：
+
+```
+aib_model_measure {model}                       # 实跑，取出 ud / id
+aib_sim_verify {expected: "1.35*u_ll", tol: 1}  # 与理论比对，拿到 ok / errorPct / hint
+```
+
+`expected` 可写数字或表达式（`u_ll`、`u2`、`alpha` 可用）。**没有 `ok=true` 不得下结论**——
+模型能打开、能编译，都不代表算得对。没通过时按 `hint` 里“偏低/偏高”的方向改：
+触发是否生效、器件是否理想、统计窗口是否在稳态、负载是否对。
+
+## 7. 失败时的顺序
 
 1. 引擎起不来 → `references/setup.md` 的版本矩阵（Python 3.9–3.12 是硬约束）。
 2. 报“统计窗口内没有采样点” → `stopTime` 与 `window` 的关系见 `references/troubleshooting.md`。

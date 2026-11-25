@@ -127,6 +127,34 @@ model=ai_built_rectifier  meanUd=512.67 V  theory=513 V  errorPct=-0.065%  10001
 
 ![built model](docs/ai_built_rectifier.png)
 
+### 验证闸门：建完必须跑数，跑不出来不许交差
+
+"能打开"不等于"能算对"。`sim.verify` 把这个要求变成硬约束：
+
+```powershell
+.venv\Scripts\python.exe -m aibridge call sim.verify --json '{"expected":"1.35*u_ll","tol":1}'
+```
+
+```json
+{"ok": true, "actual": 512.67, "expected": 513.0, "errorPct": -0.064, "hint": ""}
+```
+
+期望值可以是数字，也可以是表达式（`1.35*u_ll`、`2.34*u2*cos(radians(alpha))`），
+`u_ll` / `u2` / `alpha` 直接可用。没通过时会返回"输出偏低/偏高"的排查方向：
+
+```json
+{"ok": false, "actual": 512.67, "expected": 600.0, "errorPct": -14.6,
+ "hint": "输出偏低：检查触发角是否真的生效、器件是否用理想开关、统计窗口是否落在稳态…"}
+```
+
+agent 里用 `--verify` 打开闸门：模型没有拿到 `ok=true` 就**不允许给结论**，会被退回要求实测（最多退两次）：
+
+```powershell
+.venv\Scripts\python.exe -m aibridge.agent "建一个三相不控整流并验证" --satk --verify
+```
+
+这条链路把"任意拓扑"的可行性问题变成了一个工程问题：**建得出 + 跑得动 + 对得上**，三者都过才算成。
+
 想建带触发的全控桥（需要 PLL 同步）建议走 MathWorks 的 Simulink Agentic Toolkit，
 用 `--satk` 把它的 `model_edit` 接进来；本仓库的从零建模型定位是"不依赖外部工具也能跑通的闭环"。
 

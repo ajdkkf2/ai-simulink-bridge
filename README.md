@@ -164,13 +164,51 @@ agent 里用 `--verify` 打开闸门：模型没有拿到 `ok=true` 就**不允�
 `/chat/completions`（DeepSeek、OpenAI、通义千问、Moonshot、本地 vLLM/Ollama 都行），
 把 20 个操作当作 function-calling 工具发给模型：
 
-```powershell
-$env:AIBRIDGE_LLM_API_KEY = "sk-..."          # 或 OPENAI_API_KEY / DEEPSEEK_API_KEY
-$env:AIBRIDGE_LLM_BASE_URL = "https://api.deepseek.com"   # 默认值
-$env:AIBRIDGE_LLM_MODEL    = "deepseek-chat"              # 默认值
+### 用 DeepSeek 的 Key，三步
 
-.venv\Scripts\python.exe -m aibridge.agent "用三相全控桥跑 α=30/45/60，和理论值对比，出图"
+**1. 拿 Key**：<https://platform.deepseek.com> → API keys → 创建，形如 `sk-xxxxxxxx`。
+
+**2. 设到当前窗口**（只对这个 PowerShell 会话生效，不写进任何文件）：
+
+```powershell
+$env:AIBRIDGE_LLM_API_KEY = "sk-你的key"
 ```
+
+想长期生效（新开窗口也有）：
+
+```powershell
+[Environment]::SetEnvironmentVariable("AIBRIDGE_LLM_API_KEY", "sk-你的key", "User")
+```
+
+**3. 先验证 Key，再跑任务**：
+
+```powershell
+cd 'D:\自动化24级\大三\大三上\电机\ai-simulink-bridge'
+.venv\Scripts\python.exe -m aibridge.agent --check-llm
+```
+
+成功的输出：
+
+```
+endpoint : https://api.deepseek.com/chat/completions
+model    : deepseek-chat
+api key  : 已设置（35 字符）
+
+[成功] 1.2 s，回复：就绪
+```
+
+然后直接下任务（默认就用 DeepSeek，不用再传参数）：
+
+```powershell
+.venv\Scripts\python.exe -m aibridge.agent "用三相全控桥跑 α=30/45/60，和理论值对比，出图"
+# 带验证闸门
+.venv\Scripts\python.exe -m aibridge.agent "跑 α=30/45/60 并和理论对比" --verify
+```
+
+两个坑先说清楚：
+
+- **模型**：工具调用要用 `deepseek-chat`；`deepseek-reasoner` 不支持 function calling，选它会直接报错。
+- **余额**：DeepSeek 是预付费，余额不足会返回 402；`--check-llm` 会把这类错误直接翻译成人话。
 
 跑起来长这样（真实的调用与返回，不是演示文案）：
 

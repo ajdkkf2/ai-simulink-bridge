@@ -50,7 +50,12 @@ def main(argv=None) -> int:
     parser.add_argument("--verify", action="store_true",
                         help="验证闸门：没跑出 aib_sim_verify ok=true 就不接受结论")
     parser.add_argument("--quiet", action="store_true", help="只打印最终结论")
+    parser.add_argument("--check-llm", action="store_true",
+                        help="只验证 API Key 与端点（发一条极短请求），不启动 MATLAB")
     args = parser.parse_args(argv)
+
+    if args.check_llm:
+        return _check_llm(args)
 
     system_prompt = None
     skill_path = Path(args.skill) if args.skill else (config.ROOT / "skill" / "SKILL.md")
@@ -110,6 +115,34 @@ def main(argv=None) -> int:
     if args.verify:
         print("验证: %s" % ("通过" if result.get("verified") else "未通过"))
     return 0 if result["answer"] and (result.get("verified", True) or not args.verify) else 1
+
+
+def _check_llm(args) -> int:
+    """Send one tiny request: proves the key, endpoint and model name are right."""
+    import time
+
+    client = ChatClient(base_url=args.base_url, api_key=args.api_key, model=args.model)
+    print("endpoint : %s" % client.endpoint)
+    print("model    : %s" % client.model)
+    print("api key  : %s" % ("已设置（%d 字符）" % len(client.api_key) if client.api_key else "未设置"))
+    started = time.time()
+    try:
+        message = client.chat([{"role": "user", "content": "只回复两个字：就绪"}])
+    except LlmError as exc:
+        text = str(exc)
+        print("\n[失败] %s" % text, file=sys.stderr)
+        if "401" in text:
+            print("提示：Key 无效或已删除，去 platform.deepseek.com 的 API keys 重新生成。",
+                  file=sys.stderr)
+        elif "402" in text or "Insufficient Balance" in text:
+            print("提示：账户余额不足，DeepSeek 需要先充值。", file=sys.stderr)
+        elif "404" in text:
+            print("提示：端点不对。DeepSeek 用 https://api.deepseek.com（不要加 /v1/chat）。",
+                  file=sys.stderr)
+        return 2
+    print("\n[成功] %.1f s，回复：%s" % (time.time() - started,
+                                       (message.get("content") or "").strip()[:80]))
+    return 0
 
 
 if __name__ == "__main__":

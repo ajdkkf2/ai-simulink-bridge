@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from ..core import Bridge
+from .mcp_client import McpServer
 from .tools import build_tools, dispatch_tool
 
 SYSTEM_PROMPT = """You are an engineer operating a real MATLAB/Simulink installation \
@@ -15,16 +16,19 @@ through tools. Rules:
    Check that the returned applied value matches what you asked for.
 4. Compare against theory with aib_compare; if a deviation looks wrong, query aib_theory and
    explain the branch (continuous vs discontinuous conduction) instead of guessing.
-5. Report concrete numbers (voltages, currents, deviations) and finish with a short conclusion.
+5. Tools whose name starts with mcp_ belong to another MCP server (e.g. Simulink model editing).
+   Use them for structural work, and keep aib_* for simulation runs.
+6. Report concrete numbers (voltages, currents, deviations) and finish with a short conclusion.
 Answer in the user's language."""
 
 
 def run_agent(task: str, client, bridge: Bridge, max_steps: int = 12,
               verbose: bool = True,
               log: Optional[Callable[[str], None]] = None,
-              system_prompt: Optional[str] = None) -> Dict[str, Any]:
+              system_prompt: Optional[str] = None,
+              servers: Optional[Sequence[McpServer]] = None) -> Dict[str, Any]:
     """Drive one task to completion; returns {'answer', 'messages', 'steps'}."""
-    specs, mapping = build_tools()
+    specs, local, remote = build_tools(servers)
     messages: List[Dict[str, Any]] = [
         {"role": "system", "content": system_prompt or SYSTEM_PROMPT},
         {"role": "user", "content": task},
@@ -48,7 +52,7 @@ def run_agent(task: str, client, bridge: Bridge, max_steps: int = 12,
             raw_args = function.get("arguments", "{}")
             emit("\n[tool] %s %s" % (name, raw_args if len(str(raw_args)) < 200
                                      else str(raw_args)[:200] + "..."))
-            result = dispatch_tool(bridge, mapping, name, raw_args)
+            result = dispatch_tool(bridge, local, name, raw_args, remote)
             summary = json.dumps(result, ensure_ascii=False)
             emit("[result] " + (summary if len(summary) < 600 else summary[:600] + "..."))
             messages.append({

@@ -125,6 +125,31 @@ $env:AIBRIDGE_LLM_BASE_URL = "http://127.0.0.1:11434/v1"; $env:AIBRIDGE_LLM_MODE
 `agent/loop.py`（循环与脚本化替身）、`agent/__main__.py`（CLI）。要接自己的模型，
 实现一个带 `chat(messages, tools)` 方法的类即可，参考 `ScriptedClient`。
 
+### 顺手接上 Simulink Agentic Toolkit
+
+同一个 agent 还能借用别的 MCP 服务器。装了 MathWorks 的 Simulink Agentic Toolkit 后，
+加 `--satk` 就会把它的 14 个工具（`model_edit`、`model_read`、`model_check`…）并进来：
+
+```powershell
+.venv\Scripts\python.exe -m aibridge.agent --list-tools --satk     # 看一眼合并后的工具表
+.venv\Scripts\python.exe -m aibridge.agent "新建单相全控桥模型并自检" --satk
+```
+
+合并后一共 34 个工具：`aib_*` 跑仿真、`mcp_satk_*` 建/改模型。
+
+前提是 MATLAB 会话已按 SATK 的要求初始化（`addpath('<toolkit>\simulink'); satk_initialize`），
+否则 `mcp_satk_*` 调用会返回 "函数或变量 'model_edit' 无法识别"。
+
+也可以接任意别的 MCP 服务器，写个 JSON 就行：
+
+```json
+{"servers": [{"name": "mine", "command": "python", "args": ["my_server.py"], "timeout": 120}]}
+```
+
+```powershell
+.venv\Scripts\python.exe -m aibridge.agent "..." --mcp-config .\servers.json
+```
+
 ## 作为 skill 使用
 
 `skill/SKILL.md` 是给 AI 代理看的操作手册（带 `references/` 渐进披露：安装、操作清单、

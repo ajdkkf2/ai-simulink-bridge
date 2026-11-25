@@ -9,13 +9,18 @@ Examples
     # OpenAI
     python -m aibridge.agent "..." --base-url https://api.openai.com --model gpt-4.1
 
+    # borrow the Simulink Agentic Toolkit's model_edit/model_read tools
+    python -m aibridge.agent "新建一个单相全控桥模型" --satk
+
+    # any other MCP server: {"servers":[{"name","command","args"}]}
+    python -m aibridge.agent "..." --mcp-config C:\\path\\servers.json
+
     # no key, just prove the tool loop works
     python -m aibridge.agent --scripted
 """
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -23,6 +28,7 @@ from .. import config
 from ..core import Bridge
 from .llm import ChatClient, LlmError
 from .loop import ScriptedClient, demo_script, run_agent
+from .mcp_client import McpError, load_config, satk_server
 
 
 def main(argv=None) -> int:
@@ -35,6 +41,11 @@ def main(argv=None) -> int:
     parser.add_argument("--api-key", default=None, help="也可用环境变量 AIBRIDGE_LLM_API_KEY")
     parser.add_argument("--max-steps", type=int, default=12, help="最多工具调用轮数")
     parser.add_argument("--skill", default=None, help="把 skill/SKILL.md 作为系统提示（可选）")
+    parser.add_argument("--mcp-config", default=None,
+                        help='额外 MCP 服务器配置：{"servers":[{"name","command","args"}]}')
+    parser.add_argument("--satk", action="store_true",
+                        help="接入 MathWorks Simulink Agentic Toolkit（model_edit 等 9 个工具）")
+    parser.add_argument("--list-tools", action="store_true", help="只打印可用工具后退出")
     parser.add_argument("--scripted", action="store_true", help="不用 API，回放固定脚本验证工具链路")
     parser.add_argument("--quiet", action="store_true", help="只打印最终结论")
     args = parser.parse_args(argv)
@@ -42,8 +53,31 @@ def main(argv=None) -> int:
     system_prompt = None
     skill_path = Path(args.skill) if args.skill else (config.ROOT / "skill" / "SKILL.md")
     if skill_path.is_file() and not args.scripted:
-        # progressive disclosure: the skill text is the operating manual
         system_prompt = skill_path.read_text(encoding="utf-8")
+
+    servers = []
+    try:
+        if args.satk:
+            servers.append(satk_server())
+        if args.mcp_config:
+            servers.extend(load_config(args.mcp_config))
+        for server in servers:
+            server.start()
+    except McpError as exc:
+        print("[MCP error] %s" % exc, file=sys.stderr)
+        for server in servers:
+            server.close()
+        return 2
+
+    if args.list_tools:
+        from .tools import build_tools
+        specs, _, remote = build_tools(servers)
+        for spec in specs:
+            mark = "mcp" if spec["function"]["name"] in remote else "aib"
+            print("[%s] %s" % (mark, spec["function"]["name"]))
+        for server in servers:
+            server.close()
+        return 0
 
     if args.scripted:
         client = ScriptedClient(demo_script())
@@ -57,13 +91,16 @@ def main(argv=None) -> int:
     bridge = Bridge()
     try:
         result = run_agent(task, client, bridge, max_steps=args.max_steps,
-                          verbose=not args.quiet, system_prompt=system_prompt)
+                           verbose=not args.quiet, system_prompt=system_prompt,
+                           servers=servers)
     except LlmError as exc:
         print("\n[LLM error] %s" % exc, file=sys.stderr)
         print("提示：设置 AIBRIDGE_LLM_API_KEY，或先用 --scripted 验证工具链路。", file=sys.stderr)
         return 2
     finally:
         bridge.close()
+        for server in servers:
+            server.close()
 
     if not args.quiet and result["answer"]:
         print("\n=== 结论 ===\n" + result["answer"].strip())

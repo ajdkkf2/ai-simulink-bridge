@@ -1,0 +1,228 @@
+{
+  "blocks": [
+    {
+      "name": "Three-Phase Programmable Voltage Source",
+      "path": "powerlib/Electrical Sources/Three-Phase Programmable Voltage Source",
+      "domain": "electrical",
+      "ports": "elec 4 (A B C N)",
+      "params": "PositiveSequence, Amplitudes, TimeValues",
+      "notes": "三相电源；PositiveSequence=[线电压RMS 相角deg 频率Hz]，例 [380 0 50]",
+      "kw": "三相 电源 电网"
+    },
+    {
+      "name": "AC Voltage Source",
+      "path": "powerlib/Electrical Sources/AC Voltage Source",
+      "domain": "electrical",
+      "ports": "elec 2",
+      "params": "Amplitude, Phase, Frequency",
+      "notes": "单相交流源；Amplitude 是峰值，220 V 有效值写 311.13",
+      "kw": "单相 交流源 电压源"
+    },
+    {
+      "name": "DC Voltage Source",
+      "path": "powerlib/Electrical Sources/DC Voltage Source",
+      "domain": "electrical",
+      "ports": "elec 2",
+      "params": "Amplitude",
+      "notes": "直流源",
+      "kw": "直流源 电池"
+    },
+    {
+      "name": "Universal Bridge",
+      "path": "powerlib/Power Electronics/Universal Bridge",
+      "domain": "electrical",
+      "ports": "ac 3 / dc 2 / gate 1(signal)",
+      "params": "Arms, Device, Ron, ForwardVoltage",
+      "notes": "桥式变流器；Arms=1|2|3，Device=Diodes|Thyristors|IGBT/Diodes；Thyristors 时门极从端口 1 输入 6 路脉冲",
+      "kw": "变流桥 整流桥 逆变桥 晶闸管桥 桥臂"
+    },
+    {
+      "name": "Series RLC Branch",
+      "path": "powerlib/Elements/Series RLC Branch",
+      "domain": "electrical",
+      "ports": "elec 2",
+      "params": "BranchType, Resistance, Inductance, Capacitance",
+      "notes": "负载；BranchType=R|L|C|RL|RC|RLC",
+      "kw": "负载 电阻 电感 电容"
+    },
+    {
+      "name": "Voltage Measurement",
+      "path": "powerlib/Measurements/Voltage Measurement",
+      "domain": "electrical",
+      "ports": "elec 2 / out 1",
+      "params": "-",
+      "notes": "并联测电压，输出信号接 To Workspace",
+      "kw": "测量 电压 表"
+    },
+    {
+      "name": "Current Measurement",
+      "path": "powerlib/Measurements/Current Measurement",
+      "domain": "electrical",
+      "ports": "elec 2 / out 1",
+      "params": "-",
+      "notes": "串联测电流",
+      "kw": "测量 电流 表"
+    },
+    {
+      "name": "powergui",
+      "path": "powerlib/powergui",
+      "domain": "electrical",
+      "ports": "-",
+      "params": "SimulationMode, SampleTime",
+      "notes": "SPS 模型必需；离散仿真用 SimulationMode=Discrete, SampleTime=1e-5",
+      "kw": "求解 配置 离散"
+    },
+    {
+      "name": "Pulse Generator (Thyristor, 6-Pulse)",
+      "path": "spsPulseGeneratorThyristor6PulseLib/Pulse Generator (Thyristor, 6-Pulse)",
+      "domain": "control",
+      "ports": "in 3 / out 1",
+      "params": "GenType, Delta, pwidth, Double_Pulse, Ts",
+      "notes": "六脉冲触发；输入 1=alpha(deg)、2=wt(rad)、3=Block(参考模型取 0)，输出接桥的门极；pwidth=120, Ts=1e-5",
+      "kw": "脉冲 触发 门极 驱动 六脉冲"
+    },
+    {
+      "name": "PLL (3ph)",
+      "path": "spsPLL3phLib/PLL (3ph)",
+      "domain": "control",
+      "ports": "in 3 / out 2",
+      "params": "Fmin, Par_Init, ParK, TcD, Ts, AGC",
+      "notes": "三相锁相；理想 50 Hz 电源可用 Clock×2π×50 代替，省掉 PLL",
+      "kw": "锁相 同步 角度"
+    },
+    {
+      "name": "Constant",
+      "path": "simulink/Sources/Constant",
+      "domain": "signal",
+      "ports": "out 1",
+      "params": "Value",
+      "notes": "触发角、使能等常数",
+      "kw": "常数 给定 触发角"
+    },
+    {
+      "name": "Clock",
+      "path": "simulink/Sources/Clock",
+      "domain": "signal",
+      "ports": "out 1",
+      "params": "-",
+      "notes": "输出仿真时间 t",
+      "kw": "时间 同步角 时钟"
+    },
+    {
+      "name": "Step",
+      "path": "simulink/Sources/Step",
+      "domain": "signal",
+      "ports": "out 1",
+      "params": "StepTime, InitialValue, FinalValue",
+      "notes": "阶跃"
+    },
+    {
+      "name": "Sine Wave",
+      "path": "simulink/Sources/Sine Wave",
+      "domain": "signal",
+      "ports": "out 1",
+      "params": "Amplitude, Frequency, Phase",
+      "notes": "正弦"
+    },
+    {
+      "name": "To Workspace",
+      "path": "simulink/Sinks/To Workspace",
+      "domain": "sink",
+      "ports": "in 1",
+      "params": "VariableName, SaveFormat",
+      "notes": "SaveFormat=Timeseries；model.build 的 log 字段会自动加",
+      "kw": "记录 波形 变量 保存"
+    },
+    {
+      "name": "Scope",
+      "path": "simulink/Sinks/Scope",
+      "domain": "sink",
+      "ports": "in 1",
+      "params": "-",
+      "notes": "示波器",
+      "kw": "示波器 显示"
+    },
+    {
+      "name": "Gain",
+      "path": "simulink/Math Operations/Gain",
+      "domain": "signal",
+      "ports": "in 1 / out 1",
+      "params": "Gain",
+      "notes": "增益，例 2*pi*50",
+      "kw": "增益 比例"
+    },
+    {
+      "name": "Sum",
+      "path": "simulink/Math Operations/Sum",
+      "domain": "signal",
+      "ports": "in 2 / out 1",
+      "params": "Inputs",
+      "notes": "Inputs='++' 或 '+-'"
+    },
+    {
+      "name": "Product",
+      "path": "simulink/Math Operations/Product",
+      "domain": "signal",
+      "ports": "in 2 / out 1",
+      "params": "Inputs",
+      "notes": "乘除"
+    },
+    {
+      "name": "Abs",
+      "path": "simulink/Math Operations/Abs",
+      "domain": "signal",
+      "ports": "in 1 / out 1",
+      "params": "-",
+      "notes": "绝对值"
+    },
+    {
+      "name": "Unit Delay",
+      "path": "simulink/Discrete/Unit Delay",
+      "domain": "signal",
+      "ports": "in 1 / out 1",
+      "params": "SampleTime",
+      "notes": "单位延迟"
+    },
+    {
+      "name": "Relational Operator",
+      "path": "simulink/Logic and Bit Operations/Relational Operator",
+      "domain": "signal",
+      "ports": "in 2 / out 1",
+      "params": "Operator",
+      "notes": "比较，如 >="
+    },
+    {
+      "name": "Mux",
+      "path": "simulink/Signal Routing/Mux",
+      "domain": "signal",
+      "ports": "in 2 / out 1",
+      "params": "Inputs",
+      "notes": "合并信号"
+    },
+    {
+      "name": "Demux",
+      "path": "simulink/Signal Routing/Demux",
+      "domain": "signal",
+      "ports": "in 1 / out 2",
+      "params": "Outputs",
+      "notes": "拆分信号"
+    },
+    {
+      "name": "Terminator",
+      "path": "simulink/Signal Routing/Terminator",
+      "domain": "signal",
+      "ports": "in 1",
+      "params": "-",
+      "notes": "悬空端终结"
+    },
+    {
+      "name": "MATLAB Function",
+      "path": "simulink/User-Defined Functions/MATLAB Function",
+      "domain": "signal",
+      "ports": "in 1 / out 1",
+      "params": "-",
+      "notes": "自定义函数块",
+      "kw": "自定义 函数 算法"
+    }
+  ]
+}

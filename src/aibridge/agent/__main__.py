@@ -87,8 +87,9 @@ def main(argv=None) -> int:
         return 0
 
     if args.scripted:
-        client = ScriptedClient(demo_script())
-        task = args.task or "演示：α=90° 的理论值是多少"
+        kind = "build" if (args.task or "").strip().lower() in ("build", "建模型", "建模") else "sweep"
+        client = ScriptedClient(demo_script(kind=kind))
+        task = args.task or "演示：先查库再按 spec 建一个三相全控桥并验证"
     else:
         if not args.task:
             parser.error("需要给出任务描述（或用 --scripted 演示）")

@@ -93,16 +93,18 @@ aib_block_highlight {block: "Config"}            # 让用户看见
 
 ## 6. 建模型（任务三）
 
-要建/改模型，用 SATK 的 `model_edit`（见第 2 节的 `--satk` 或 MCP 配置），但**建完必须验证**：
+顺序不能跳：**先查库，再写 spec，再搭，最后验证**。
 
 ```
-aib_model_measure {model}                       # 实跑，取出 ud / id
-aib_sim_verify {expected: "1.35*u_ll", tol: 1}  # 与理论比对，拿到 ok / errorPct / hint
+aib_lib_search {query: "bridge"}     # 拿真实块路径、端口、参数名，别凭记忆猜
+aib_lib_info   {path}                # 需要完整参数表时
+aib_model_build {kind: "spec", spec: {...}}
+aib_sim_verify {expected: "1.35*u_ll", tol: 1}
 ```
 
 `expected` 可写数字或表达式（`u_ll`、`u2`、`alpha` 可用）。**没有 `ok=true` 不得下结论**——
 模型能打开、能编译，都不代表算得对。没通过时按 `hint` 里“偏低/偏高”的方向改：
-触发是否生效、器件是否理想、统计窗口是否在稳态、负载是否对。
+触发是否生效、器件是否理想、统计窗口是否在稳态、负载是否对，最多迭代三次。
 
 ## 7. 失败时的顺序
 

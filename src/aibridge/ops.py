@@ -203,6 +203,72 @@ def _block_highlight(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
                                     bool(args.get("on", True)), timeout=60.0)
 
 
+@op("lib.search",
+    "查询可用的 Simulink / Simscape 模块（离线目录，不需要 MATLAB）：返回块路径、"
+    "电气/信号端口、可设参数与用法备注。建模前先查，不要凭记忆猜块名。",
+    {"type": "object",
+     "properties": {
+         "query": {"type": "string", "description": "关键词，如 bridge / pulse / 三相 / thyristor"},
+         "domain": {"type": "string", "enum": ["electrical", "control", "signal", "sink"],
+                    "description": "只看某一类"},
+         "limit": {"type": "number", "description": "最多返回几条，默认 10"}}},
+    timeout=30.0)
+def _lib_search(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
+    catalog_path = config.ROOT / "matlab" / "aib_blocks.json"
+    if not catalog_path.is_file():
+        raise OpError("block catalog missing: %s" % catalog_path)
+    blocks = json.loads(catalog_path.read_text(encoding="utf-8-sig")).get("blocks", [])
+    query = (_str(args, "query") or "").strip().lower()
+    domain = (_str(args, "domain") or "").strip().lower()
+    limit = int(_float(args, "limit", 10.0))
+
+    scored = []
+    for blk in blocks:
+        if domain and str(blk.get("domain", "")).lower() != domain:
+            continue
+        haystacks = {
+            "name": str(blk.get("name", "")).lower(),
+            "path": str(blk.get("path", "")).lower(),
+            "params": str(blk.get("params", "")).lower(),
+            "notes": str(blk.get("notes", "")).lower(),
+            "kw": str(blk.get("kw", "")).lower(),
+        }
+        if not query:
+            scored.append((1, blk))
+            continue
+        if haystacks["name"] == query:
+            scored.append((100, blk))
+        elif query in haystacks["name"]:
+            scored.append((70, blk))
+        elif query in haystacks["kw"]:
+            scored.append((65, blk))
+        elif query in haystacks["path"]:
+            scored.append((50, blk))
+        elif query in haystacks["params"]:
+            scored.append((40, blk))
+        elif query in haystacks["notes"]:
+            scored.append((35, blk))
+
+    scored.sort(key=lambda pair: -pair[0])
+    picked = [blk for _, blk in scored[:limit]]
+    return {"ok": True, "query": query, "count": len(picked),
+            "catalogSize": len(blocks), "blocks": picked}
+
+
+@op("lib.info",
+    "查看某个库块的真实接口：掩码类型、信号端口、电气端口（LConn/RConn）与全部掩码参数"
+    "及其当前值。目录里查不到、或者需要确认参数名时用它。",
+    {"type": "object",
+     "properties": {"path": {"type": "string", "description": "库块路径，如 powerlib/Power Electronics/Universal Bridge"}},
+     "required": ["path"]},
+    timeout=180.0)
+def _lib_info(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
+    path = _str(args, "path")
+    if not path:
+        raise OpError("path is required")
+    return bridge.session.call_json("aib_lib_info", path, timeout=170.0)
+
+
 @op("model.build",
     "从零创建电路模型（不是复制模板）：MATLAB 侧用 add_block/add_line 逐块搭电路，"
     "配好求解器、跑一次仿真，返回输出指标与理论值的偏差，并导出模型框图 PNG。"
@@ -247,6 +313,8 @@ def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
         bridge.session.start()
         result = bridge.session.call_json("aib_build_from_spec", json.dumps(spec),
                                           str(bridge.results_dir), timeout=880.0)
+        if result.get("ok") and result.get("model"):
+            bridge.model = result["model"]        # 后续 measure/verify 直接跟上
         try:
             png = bridge.results_dir / (str(spec["name"]) + ".png")
             bridge.session.call_json("aib_model_snapshot", str(spec["name"]),
@@ -281,6 +349,8 @@ def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
         result["png"] = str(png)
     except Exception:
         pass
+    if result.get("ok") and result.get("model"):
+        bridge.model = result["model"]        # 后续 measure/verify 直接跟上
     return result
 
 

@@ -63,5 +63,49 @@ class SpecValidationTest(unittest.TestCase):
                 self.assertEqual(len(pair), 2, path.name)
 
 
+class LibrarySearchTest(unittest.TestCase):
+    """lib.search is offline on purpose: the agent can look up blocks first."""
+
+    def setUp(self):
+        self.bridge = object()          # no MATLAB needed for the catalog
+
+    def test_finds_a_bridge_block(self):
+        result = ops.dispatch(self.bridge, "lib.search", {"query": "bridge"}, source="test")
+        self.assertTrue(result["ok"])
+        names = [b["name"] for b in result["blocks"]]
+        self.assertIn("Universal Bridge", names)
+        hit = result["blocks"][0]
+        for key in ("path", "ports", "params", "domain"):
+            self.assertIn(key, hit)
+
+    def test_query_matches_notes_in_chinese(self):
+        result = ops.dispatch(self.bridge, "lib.search", {"query": "脉冲"}, source="test")
+        self.assertGreaterEqual(result["count"], 1)
+        self.assertIn("Pulse Generator", result["blocks"][0]["name"])
+
+    def test_domain_filter(self):
+        result = ops.dispatch(self.bridge, "lib.search",
+                              {"query": "", "domain": "sink", "limit": 20}, source="test")
+        self.assertTrue(result["blocks"])
+        self.assertTrue(all(b["domain"] == "sink" for b in result["blocks"]))
+
+    def test_limit(self):
+        result = ops.dispatch(self.bridge, "lib.search", {"limit": 3}, source="test")
+        self.assertEqual(result["count"], 3)
+
+    def test_empty_result_is_not_an_error(self):
+        result = ops.dispatch(self.bridge, "lib.search", {"query": "zzzz"}, source="test")
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["count"], 0)
+
+    def test_catalog_entries_are_complete(self):
+        from aibridge import config
+        data = json.loads((config.ROOT / "matlab" / "aib_blocks.json").read_text(encoding="utf-8"))
+        for blk in data["blocks"]:
+            for key in ("name", "path", "domain", "ports", "params", "notes"):
+                self.assertIn(key, blk, blk.get("name"))
+            self.assertIn("/", blk["path"], blk["name"])
+
+
 if __name__ == "__main__":
     unittest.main()

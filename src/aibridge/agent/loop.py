@@ -21,7 +21,15 @@ through tools. Rules:
 6. If you build or edit a model, you MUST run it and check the numbers with aib_sim_verify
    (expected can be an expression such as "1.35*u_ll"). A model that opens is not a model
    that works; never claim success without ok=true.
-7. Report concrete numbers (voltages, currents, deviations) and finish with a short conclusion.
+7. To build a circuit, work in this order and do not skip step (a):
+   (a) aib_lib_search with a keyword to get the real block paths, ports and parameter names;
+       use aib_lib_info when you need the exact mask parameter list. Do not guess block names.
+   (b) Write the topology as a spec: blocks (name, library, params), lines ([from, to] by port
+       name, LConn/RConn for electrical), log (signals to record), solver, stopTime, measure.
+   (c) Call aib_model_build with kind="spec" and that spec. Keep the returned block/line counts.
+   (d) Call aib_sim_verify against theory. If ok=false, read the hint, fix the spec, rebuild.
+       Iterate at most three times, then report what still fails instead of pretending.
+8. Report concrete numbers (voltages, currents, deviations) and finish with a short conclusion.
 Answer in the user's language."""
 
 
@@ -113,13 +121,78 @@ class ScriptedClient:
         return self.script.pop(0)
 
 
-def demo_script(alpha: float = 90.0) -> List[Dict[str, Any]]:
-    """A tiny scripted conversation used by `python -m aibridge.agent --scripted`."""
+def demo_script(alpha: float = 90.0, kind: str = "sweep") -> List[Dict[str, Any]]:
+    """Scripted conversations for `python -m aibridge.agent --scripted [sweep|build]`.
+
+    These replay the exact tool calls a model makes; they prove the tool chain
+    works end to end without an API key. They are NOT a model's own reasoning.
+    """
     def call(name: str, args: Dict[str, Any], call_id: str) -> Dict[str, Any]:
         return {"role": "assistant", "content": None,
                 "tool_calls": [{"id": call_id, "type": "function",
                                 "function": {"name": name,
                                              "arguments": json.dumps(args)}}]}
+
+    if kind == "build":
+        spec = {
+            "name": "ai_spec_demo",
+            "stopTime": "0.1",
+            "solver": {"Solver": "FixedStepDiscrete", "FixedStep": "1e-5"},
+            "blocks": [
+                {"name": "Vsrc",
+                 "library": "powerlib/Electrical Sources/Three-Phase Programmable Voltage Source",
+                 "position": [30, 110, 80, 190],
+                 "params": {"PositiveSequence": "[380 0 50]"}},
+                {"name": "Bridge", "library": "powerlib/Power Electronics/Universal Bridge",
+                 "position": [150, 105, 220, 195],
+                 "params": {"Arms": "3", "Device": "Thyristors", "Ron": "0.01"}},
+                {"name": "alpha", "library": "simulink/Sources/Constant",
+                 "position": [30, 20, 70, 40], "params": {"Value": "30"}},
+                {"name": "clock", "library": "simulink/Sources/Clock",
+                 "position": [30, 55, 60, 75]},
+                {"name": "wtGain", "library": "simulink/Math Operations/Gain",
+                 "position": [85, 55, 125, 75], "params": {"Gain": "2*pi*50"}},
+                {"name": "enable", "library": "simulink/Sources/Constant",
+                 "position": [30, 90, 70, 110], "params": {"Value": "0"}},
+                {"name": "pulse",
+                 "library": "spsPulseGeneratorThyristor6PulseLib/Pulse Generator (Thyristor, 6-Pulse)",
+                 "position": [160, 20, 215, 110],
+                 "params": {"GenType": "6-pulse", "pwidth": "120", "Ts": "1e-5"}},
+                {"name": "Vmeas", "library": "powerlib/Measurements/Voltage Measurement",
+                 "position": [270, 100, 310, 150]},
+                {"name": "Imeas", "library": "powerlib/Measurements/Current Measurement",
+                 "position": [270, 170, 310, 220]},
+                {"name": "Load", "library": "powerlib/Elements/Series RLC Branch",
+                 "position": [370, 140, 410, 200],
+                 "params": {"BranchType": "R", "Resistance": "20"}},
+                {"name": "powergui", "library": "powerlib/powergui",
+                 "position": [30, 250, 80, 290],
+                 "params": {"SimulationMode": "Discrete", "SampleTime": "1e-5"}},
+            ],
+            "lines": [
+                ["alpha/1", "pulse/1"], ["clock/1", "wtGain/1"], ["wtGain/1", "pulse/2"],
+                ["enable/1", "pulse/3"], ["pulse/1", "Bridge/1"],
+                ["Vsrc/RConn1", "Bridge/LConn1"], ["Vsrc/RConn2", "Bridge/LConn2"],
+                ["Vsrc/RConn3", "Bridge/LConn3"],
+                ["Bridge/RConn1", "Imeas/LConn1"], ["Imeas/RConn1", "Load/LConn1"],
+                ["Load/RConn1", "Bridge/RConn2"],
+                ["Vmeas/LConn1", "Bridge/RConn1"], ["Vmeas/LConn2", "Bridge/RConn2"],
+            ],
+            "log": [{"name": "ud", "from": "Vmeas/1"}, {"name": "id", "from": "Imeas/1"}],
+            "measure": {"window": [0.06, 0.1]},
+        }
+        return [
+            call("aib_lib_search", {"query": "bridge"}, "b1"),
+            call("aib_lib_search", {"query": "pulse"}, "b2"),
+            call("aib_model_build", {"kind": "spec", "spec": spec}, "b3"),
+            call("aib_sim_verify", {"metric": "meanUd",
+                                    "expected": "2.34*u2*cos(radians(30))",
+                                    "tol": 2}, "b4"),
+            {"role": "assistant",
+             "content": "脚本演示（不是模型自己的推理）：先查库拿到块路径，按 spec 搭出三相全控桥，"
+                        "实测与 2.34U₂cos30° 对比通过。配置 AIBRIDGE_LLM_API_KEY 后，"
+                        "同样的调用由模型自己决定。"},
+        ]
 
     return [
         call("aib_theory", {"alpha": alpha}, "c1"),

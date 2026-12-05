@@ -151,6 +151,41 @@ startup_timeout_sec = 60
 
 ![built bridge](docs/ai_built_bridge.png)
 
+### AI 自己建模：先查库，再写 spec，再验
+
+要让模型（而不是人）决定用什么块，它得能"查"。接口提供两个查询操作：
+
+| 操作 | 作用 | 需要 MATLAB |
+|---|---|---|
+| `lib.search` | 离线目录检索：关键词（中英文都行）→ 块路径、电气/信号端口、可设参数、用法备注 | 否 |
+| `lib.info` | 现场读取某个库块的真实掩码参数与端口（临时加进 scratch 模型再删掉） | 是 |
+
+拿到路径后，模型把拓扑写成 spec 交给 `model.build`，再用 `sim.verify` 对理论值。
+
+四步调用的完整演示（不需要 API Key；回放的是模型会发出的那几次工具调用）：
+
+```powershell
+.venv\Scripts\python.exe -m aibridge.agent --scripted build
+```
+
+```
+[tool] aib_lib_search {"query": "bridge"}
+[result] Universal Bridge | powerlib/Power Electronics/Universal Bridge | ac 3 / dc 2 / gate 1(signal)
+[tool] aib_lib_search {"query": "pulse"}
+[result] Pulse Generator (Thyristor, 6-Pulse) | in 3 / out 1 | GenType, Delta, pwidth, Double_Pulse, Ts
+[tool] aib_model_build {"kind": "spec", "spec": {...}}
+[result] {"ok": true, "blocks": 11, "lines": 13, "metrics": {"ud": {"mean": 443.199}}}
+[tool] aib_sim_verify {"expected": "2.34*u2*cos(radians(30))", "tol": 2}
+[result] {"ok": true, "actual": 443.159, "expected": 445.83, "errorPct": -0.599}
+```
+
+配上 Key 之后，这四步由模型自己决定，`--verify` 保证它不能跳过验证：
+
+```powershell
+$env:AIBRIDGE_LLM_API_KEY = "sk-..."
+.venv\Scripts\python.exe -m aibridge.agent "用 spec 建一个三相全控桥，跑 α=30 并验证" --verify
+```
+
 ### 任意拓扑：用 spec 描述
 
 `bridge` / `rectifier` 只是两种预置。真正"任意"的是 `kind="spec"`：你用 JSON 说明

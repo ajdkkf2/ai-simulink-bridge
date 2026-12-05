@@ -14,6 +14,8 @@ CLI 里用原名：`aibridge call run.case --json '{"alpha":30}'`。
 | `model.blocks` | `depth?`（默认 1） | `count`、`blocks`（`路径 \| 类型 \| 掩码类型`） |
 | `model.snapshot` | `outPng?` | `png`、`bytes` |
 | `model.close` | — | `closed`（不保存） |
+| `lib.search` | `query`（中英文均可）、`domain?`、`limit?` | 离线检索块目录：返回块路径、端口、可设参数、备注；建模前先查 |
+| `lib.info` | `path` | 现场读取某库块的掩码类型、信号/电气端口与全部参数当前值 |
 | `model.build` | `kind`（`bridge` / `rectifier` / `spec` / `copy`）、`name?`、`alpha?`、`spec?`、`specFile?` | 从零搭电路并仿真验证：`bridge` 三相全控桥（用 `alpha`，判据 `2.34*u2*cos(radians(alpha))`）、`rectifier` 二极管整流（判据 `1.35*u_ll`）、`spec` 按 JSON 描述搭任意拓扑（返回 `blocks`、`lines`、`metrics`）；`copy` 复制示例模型 |
 | `model.measure` | `model?`、`window?` | 跑任意模型并取出它记录的 `ud` / `id`，返回 `meanUd`、`meanId`、`peakId`、`rippleUd`、`signals` |
 | `sim.verify` | `expected`（数字或表达式）、`metric?`、`tol?`、`alpha?`、`window?` | 验证闸门：实跑 → 取指标 → 比对，返回 `ok`、`errorPct`、`hint` |

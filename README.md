@@ -24,7 +24,26 @@
 - **语义接口**：AI 说“α = 30°”，不关心 `FeedforwardControl/Config` 在第几个块里。
 - **可审计**：每次调用写进 `logs/trace.jsonl`（时间、来源、耗时、参数、结果摘要）。
 
-## 快速开始
+## 一键启动
+
+**已经有代码**（克隆或解压后）：双击 `start.cmd`。
+它会检查环境，没装就先自动装（约 3 分钟），然后打开网页控制台 `http://127.0.0.1:8770`，浏览器自动弹出。
+
+**全新机器，一行命令**（PowerShell，会自动下载到 `%USERPROFILE%\ai-simulink-bridge` 并装好、启动）：
+
+```powershell
+powershell -c "irm https://raw.githubusercontent.com/ajdkkf2/ai-simulink-bridge/main/install.ps1 | iex"
+```
+
+只装不启动加 `-NoStart`，装到指定目录用 `-Dir D:\tools\aibridge`：
+
+```powershell
+powershell -c "& ([scriptblock]::Create((irm https://raw.githubusercontent.com/ajdkkf2/ai-simulink-bridge/main/install.ps1))) -NoStart -Dir D:\tools\aibridge"
+```
+
+装完的效果：双击 `start.cmd` 能出控制台，`connect` 后点按钮就能跑仿真。
+
+## 手动安装（想看清楚每一步）
 
 前置：Windows + MATLAB（Simulink + Simscape Electrical）+ Python 3.9–3.12。
 

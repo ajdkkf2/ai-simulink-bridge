@@ -82,6 +82,7 @@ PAGE = r"""<!doctype html>
     </section>
     <section style="margin-top:16px">
       <h2>模型</h2>
+      <button id="btnBuildBridge">从零建全控桥（用上面的 α）</button>
       <button id="btnBuild">从零建整流模型</button>
       <button id="btnCopy">复制示例模型</button>
       <div class="hint" id="buildHint"></div>
@@ -121,7 +122,7 @@ function setHint(text, cls) { const h=$('hint'); h.textContent=text; h.className
 function setBuildHint(text, cls) { const h=$('buildHint'); h.textContent=text;
                                    h.className='hint '+(cls||''); }
 function busy(on) { ['btnRun','btnCompare','btnPlot','btnCsv','btnConn','btnDisc',
-                     'btnBuild','btnCopy','alpha']
+                     'btnBuild','btnBuildBridge','btnCopy','alpha']
                      .forEach(id => $(id).disabled = on); }
 
 async function refreshStatus() {
@@ -219,6 +220,26 @@ $('btnRun').onclick = runCase;
 $('btnCompare').onclick = compare;
 $('btnPlot').onclick = plot;
 $('btnCsv').onclick = exportCsv;
+
+async function buildBridge() {
+  const alpha = Number($('alpha').value);
+  busy(true); setBuildHint(`正在从零搭三相全控桥（α=${alpha}°）并仿真…（约 1 分钟）`);
+  try {
+    const r = await api('/api/call', {op:'model.build', args:{kind:'bridge', alpha}});
+    if (!r.ok) throw new Error(r.error);
+    const m = r.result;
+    if (m.ok === false) throw new Error(m.error);
+    setBuildHint(`已生成 ${m.model}.slx：α=${m.alpha}°，Ud=${m.meanUd.toFixed(2)} V，` +
+                 `理论 ${m.theoryUd.toFixed(2)} V，偏差 ${m.errorPct.toFixed(2)}%`, 'ok');
+    if (m.png_url) {
+      const img = $('modelPng');
+      img.src = m.png_url + '?t=' + Date.now();
+      img.style.display = 'block';
+    }
+  } catch (e) { setBuildHint('建模失败：' + e.message, 'err'); }
+  busy(false); refreshStatus(); refreshLog();
+}
+$('btnBuildBridge').onclick = buildBridge;
 
 async function buildModel() {
   busy(true); setBuildHint('正在从零搭建模型并仿真…（约 1 分钟）');

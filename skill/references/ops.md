@@ -14,7 +14,7 @@ CLI 里用原名：`aibridge call run.case --json '{"alpha":30}'`。
 | `model.blocks` | `depth?`（默认 1） | `count`、`blocks`（`路径 \| 类型 \| 掩码类型`） |
 | `model.snapshot` | `outPng?` | `png`、`bytes` |
 | `model.close` | — | `closed`（不保存） |
-| `model.build` | `kind`（`rectifier` / `copy`）、`name?` | 从零搭三相不控整流并仿真验证（返回 `meanUd`、`theoryUd`、`errorPct`、`png`）；`copy` 则复制当前示例模型 |
+| `model.build` | `kind`（`bridge` / `rectifier` / `copy`）、`name?`、`alpha?` | 从零搭电路并仿真验证：`bridge` 三相全控桥（可控，用 `alpha`，判据 `2.34*u2*cos(radians(alpha))`）、`rectifier` 二极管整流（判据 `1.35*u_ll`）；返回 `meanUd`、`theoryUd`、`errorPct`、`png` |
 | `model.measure` | `model?`、`window?` | 跑任意模型并取出它记录的 `ud` / `id`，返回 `meanUd`、`meanId`、`peakId`、`rippleUd`、`signals` |
 | `sim.verify` | `expected`（数字或表达式）、`metric?`、`tol?`、`alpha?`、`window?` | 验证闸门：实跑 → 取指标 → 比对，返回 `ok`、`errorPct`、`hint` |
 

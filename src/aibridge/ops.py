@@ -204,19 +204,21 @@ def _block_highlight(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
 
 
 @op("model.build",
-    "从零创建电路模型（不是复制模板）：MATLAB 侧用 add_block/add_line 搭出三相不控整流"
-    "（电源 + 二极管桥 + 阻性负载 + 测量 + powergui），配好求解器、跑一次仿真，"
-    "返回输出指标与对理论值 1.35U_ll 的偏差，并导出模型框图 PNG。"
-    "kind=\"copy\" 时改为复制当前示例模型作为新文件。",
+    "从零创建电路模型（不是复制模板）：MATLAB 侧用 add_block/add_line 逐块搭电路，"
+    "配好求解器、跑一次仿真，返回输出指标与理论值的偏差，并导出模型框图 PNG。"
+    "kind=\"bridge\" 搭三相全控桥（带触发角 α，用 Clock 产生同步角替代 PLL）；"
+    "kind=\"rectifier\" 搭三相不控整流（二极管桥）；kind=\"copy\" 复制当前示例模型。",
     {"type": "object",
      "properties": {
-         "kind": {"type": "string", "enum": ["rectifier", "copy"],
-                  "description": "rectifier=从零搭三相不控整流；copy=复制示例模型"},
-         "name": {"type": "string", "description": "新模型名（不含扩展名）"}}},
+         "kind": {"type": "string", "enum": ["bridge", "rectifier", "copy"],
+                  "description": "bridge=三相全控桥（可控整流）；rectifier=二极管整流；copy=复制示例模型"},
+         "name": {"type": "string", "description": "新模型名（不含扩展名）"},
+         "alpha": {"type": "number", "description": "触发角，仅 kind=bridge 使用，默认 30"}}},
     timeout=900.0)
 def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
     kind = (_str(args, "kind") or "rectifier").lower()
-    name = _str(args, "name") or ("ai_built_rectifier" if kind == "rectifier" else "copied_model")
+    default_name = {"bridge": "ai_built_bridge", "rectifier": "ai_built_rectifier"}.get(kind, "copied_model")
+    name = _str(args, "name") or default_name
     if kind == "copy":
         source = bridge.model_path
         if not source or not Path(source).is_file():
@@ -224,12 +226,19 @@ def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
         target = bridge.results_dir / (name + ".slx")
         shutil.copy2(source, target)
         return {"kind": "copy", "model": name, "file": str(target), "source": str(source)}
-    if kind != "rectifier":
-        raise OpError("kind must be 'rectifier' or 'copy', got %r" % kind)
+    if kind not in ("bridge", "rectifier"):
+        raise OpError("kind must be 'bridge', 'rectifier' or 'copy', got %r" % kind)
 
     bridge.session.start()
-    result = bridge.session.call_json("aib_build_rectifier", name,
-                                      str(bridge.results_dir), timeout=880.0)
+    if kind == "bridge":
+        alpha = _float(args, "alpha", 30.0)
+        if not 0.0 <= alpha <= 120.0:
+            raise OpError("alpha must be between 0 and 120 degrees, got %g" % alpha)
+        result = bridge.session.call_json("aib_build_bridge", name, alpha,
+                                          str(bridge.results_dir), timeout=880.0)
+    else:
+        result = bridge.session.call_json("aib_build_rectifier", name,
+                                          str(bridge.results_dir), timeout=880.0)
     try:                                   # a picture of what was just built
         png = bridge.results_dir / (name + ".png")
         bridge.session.call_json("aib_model_snapshot", name, str(png), timeout=180.0)

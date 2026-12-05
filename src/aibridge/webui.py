@@ -42,7 +42,7 @@ PAGE = r"""<!doctype html>
   h2 { font-size:13px; color:var(--muted); margin:0 0 10px; font-weight:600;
        letter-spacing:.04em; text-transform:uppercase; }
   label { display:block; font-size:13px; color:var(--muted); margin:8px 0 4px; }
-  input[type=number] { width:100%; padding:8px 10px; font-size:16px;
+  input[type=number], input[type=text] { width:100%; padding:8px 10px; font-size:16px;
        border:1px solid var(--line); border-radius:8px; }
   button { width:100%; margin-top:8px; padding:9px 12px; font-size:14px; cursor:pointer;
        border-radius:8px; border:1px solid var(--line); background:#fff; color:var(--ink); }
@@ -85,6 +85,9 @@ PAGE = r"""<!doctype html>
       <button id="btnBuildBridge">从零建全控桥（用上面的 α）</button>
       <button id="btnBuild">从零建整流模型</button>
       <button id="btnCopy">复制示例模型</button>
+      <label style="margin-top:10px">spec 文件（任意拓扑）</label>
+      <input type="text" id="specPath" value="examples/specs/three_phase_bridge.json">
+      <button id="btnBuildSpec">按 spec 建模型</button>
       <div class="hint" id="buildHint"></div>
       <img id="modelPng" style="display:none;max-width:100%;margin-top:8px;
            border:1px solid var(--line);border-radius:8px" alt="新建模型框图">
@@ -122,7 +125,7 @@ function setHint(text, cls) { const h=$('hint'); h.textContent=text; h.className
 function setBuildHint(text, cls) { const h=$('buildHint'); h.textContent=text;
                                    h.className='hint '+(cls||''); }
 function busy(on) { ['btnRun','btnCompare','btnPlot','btnCsv','btnConn','btnDisc',
-                     'btnBuild','btnBuildBridge','btnCopy','alpha']
+                     'btnBuild','btnBuildBridge','btnBuildSpec','btnCopy','alpha','specPath']
                      .forEach(id => $(id).disabled = on); }
 
 async function refreshStatus() {
@@ -240,6 +243,23 @@ async function buildBridge() {
   busy(false); refreshStatus(); refreshLog();
 }
 $('btnBuildBridge').onclick = buildBridge;
+
+async function buildSpec() {
+  const path = $('specPath').value.trim();
+  busy(true); setBuildHint('正在按 spec 搭建：' + path + ' …（约 1 分钟）');
+  try {
+    const r = await api('/api/call', {op:'model.build', args:{kind:'spec', specFile:path}});
+    if (!r.ok) throw new Error(r.error);
+    const m = r.result;
+    if (m.ok === false) throw new Error(m.error);
+    let txt = 已生成 .slx： 块 /  根线;
+    if (m.metrics && m.metrics.ud) txt += ，Ud 均值  V;
+    setBuildHint(txt, 'ok');
+    if (m.png_url) { const img = $('modelPng'); img.src = m.png_url + '?t=' + Date.now(); img.style.display = 'block'; }
+  } catch (e) { setBuildHint('建模失败：' + e.message, 'err'); }
+  busy(false); refreshStatus(); refreshLog();
+}
+$('btnBuildSpec').onclick = buildSpec;
 
 async function buildModel() {
   busy(true); setBuildHint('正在从零搭建模型并仿真…（约 1 分钟）');

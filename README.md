@@ -151,6 +151,54 @@ startup_timeout_sec = 60
 
 ![built bridge](docs/ai_built_bridge.png)
 
+### 任意拓扑：用 spec 描述
+
+`bridge` / `rectifier` 只是两种预置。真正"任意"的是 `kind="spec"`：你用 JSON 说明
+**放哪些块、怎么连、参数是什么**，程序照着搭、跑、量，不预设任何拓扑。
+
+```json
+{
+  "name": "my_model",
+  "stopTime": "0.1",
+  "solver": {"Solver": "FixedStepDiscrete", "FixedStep": "1e-5"},
+  "blocks": [
+    {"name": "Vsrc", "library": "powerlib/Electrical Sources/AC Voltage Source",
+     "position": [30, 110, 80, 170],
+     "params": {"Amplitude": "311.13", "Frequency": "50"}},
+    {"name": "Bridge", "library": "powerlib/Power Electronics/Universal Bridge",
+     "params": {"Arms": "2", "Device": "Diodes"}}
+  ],
+  "lines": [["Vsrc/LConn1", "Bridge/LConn1"], ["Vsrc/RConn1", "Bridge/LConn2"]],
+  "log": [{"name": "ud", "from": "Vmeas/1"}],
+  "measure": {"window": [0.06, 0.1]}
+}
+```
+
+| 字段 | 必填 | 说明 |
+|---|---|---|
+| `name` | ✓ | 模型名 / 文件名 |
+| `blocks` | ✓ | `name`、`library`（任意块路径）、`position`、`params` |
+| `lines` | | `[from, to]`；电气端子写 `LConn1` / `RConn1`，信号端口写 `1`、`2` |
+| `log` | | 自动加 To Workspace，`name` 就是变量名 |
+| `solver` / `stopTime` | | 模型参数 |
+| `measure` | | 给了就真跑一次，返回每个 log 变量的 `mean` / `peak` / `min` |
+
+仓库里带了两个现成 spec，可直接改：
+
+| spec | 电路 | 实测 |
+|---|---|---|
+| `examples/specs/three_phase_bridge.json` | 三相全控桥 | Ud 443.20 V（理论 445.83） |
+| `examples/specs/single_phase_rectifier.json` | 单相二极管整流 | Ud 197.82 V（理论 198，−0.09%） |
+
+```powershell
+.venv\Scripts\python.exe -m aibridge call model.build --json '{"kind":"spec","specFile":"examples/specs/single_phase_rectifier.json"}'
+```
+
+控制台里也有一栏：填 spec 路径 → **按 spec 建模型**。
+
+说到底，"任意"分两半：**执行**是通用的（任何块、任何连线），**设计知识**仍在你或 AI 那边——
+spec 写错了模型照样会搭出来，但 `sim.verify` 会在数字上把它拦下来。
+
 ### 验证闸门：建完必须跑数，跑不出来不许交差
 
 "能打开"不等于"能算对"。`sim.verify` 把这个要求变成硬约束：

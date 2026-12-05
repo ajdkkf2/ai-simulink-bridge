@@ -1,0 +1,37 @@
+{
+  "name": "spec_single_phase_rectifier",
+  "stopTime": "0.1",
+  "solver": { "Solver": "FixedStepDiscrete", "FixedStep": "1e-5" },
+  "blocks": [
+    { "name": "Vsrc", "library": "powerlib/Electrical Sources/AC Voltage Source",
+      "position": [30, 110, 80, 170],
+      "params": { "Amplitude": "311.13", "Phase": "0", "Frequency": "50" } },
+    { "name": "Bridge", "library": "powerlib/Power Electronics/Universal Bridge",
+      "position": [140, 100, 210, 190],
+      "params": { "Arms": "2", "Device": "Diodes", "Ron": "0.01", "ForwardVoltage": "0" } },
+    { "name": "Vmeas", "library": "powerlib/Measurements/Voltage Measurement",
+      "position": [260, 95, 300, 145] },
+    { "name": "Imeas", "library": "powerlib/Measurements/Current Measurement",
+      "position": [260, 165, 300, 215] },
+    { "name": "Load", "library": "powerlib/Elements/Series RLC Branch",
+      "position": [360, 135, 400, 195],
+      "params": { "BranchType": "R", "Resistance": "20" } },
+    { "name": "powergui", "library": "powerlib/powergui",
+      "position": [30, 230, 80, 270],
+      "params": { "SimulationMode": "Discrete", "SampleTime": "1e-5" } }
+  ],
+  "lines": [
+    ["Vsrc/LConn1", "Bridge/LConn1"],
+    ["Vsrc/RConn1", "Bridge/LConn2"],
+    ["Bridge/RConn1", "Imeas/LConn1"],
+    ["Imeas/RConn1", "Load/LConn1"],
+    ["Load/RConn1", "Bridge/RConn2"],
+    ["Vmeas/LConn1", "Bridge/RConn1"],
+    ["Vmeas/LConn2", "Bridge/RConn2"]
+  ],
+  "log": [
+    { "name": "ud", "from": "Vmeas/1" },
+    { "name": "id", "from": "Imeas/1" }
+  ],
+  "measure": { "window": [0.06, 0.1] }
+}

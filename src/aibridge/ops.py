@@ -210,15 +210,51 @@ def _block_highlight(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
     "kind=\"rectifier\" 搭三相不控整流（二极管桥）；kind=\"copy\" 复制当前示例模型。",
     {"type": "object",
      "properties": {
-         "kind": {"type": "string", "enum": ["bridge", "rectifier", "copy"],
-                  "description": "bridge=三相全控桥（可控整流）；rectifier=二极管整流；copy=复制示例模型"},
+         "kind": {"type": "string", "enum": ["bridge", "rectifier", "spec", "copy"],
+                  "description": "bridge=三相全控桥；rectifier=二极管整流；spec=按 spec 描述搭任意模型；copy=复制示例模型"},
          "name": {"type": "string", "description": "新模型名（不含扩展名）"},
-         "alpha": {"type": "number", "description": "触发角，仅 kind=bridge 使用，默认 30"}}},
+         "alpha": {"type": "number", "description": "触发角，仅 kind=bridge 使用，默认 30"},
+         "spec": {"type": "object", "description": "kind=spec 时的模型描述（blocks/lines/log/solver/measure）"},
+         "specFile": {"type": "string", "description": "kind=spec 时从 JSON 文件读描述"}}},
     timeout=900.0)
 def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
     kind = (_str(args, "kind") or "rectifier").lower()
-    default_name = {"bridge": "ai_built_bridge", "rectifier": "ai_built_rectifier"}.get(kind, "copied_model")
+    default_name = {"bridge": "ai_built_bridge", "rectifier": "ai_built_rectifier",
+                    "spec": "ai_built_model"}.get(kind, "copied_model")
     name = _str(args, "name") or default_name
+    if kind == "spec":
+        spec = args.get("spec")
+        if not spec and args.get("specFile"):
+            path = Path(str(args["specFile"]))
+            if not path.is_file():
+                raise OpError("spec file not found: %s" % path)
+            spec = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(spec, dict):
+            raise OpError("kind=spec needs a `spec` object or a `specFile`")
+        blocks = spec.get("blocks")
+        if not isinstance(blocks, list) or not blocks:
+            raise OpError("spec.blocks must be a non-empty list of {name, library, params}")
+        for i, blk in enumerate(blocks):
+            if not isinstance(blk, dict) or not blk.get("library"):
+                raise OpError("spec.blocks[%d] needs a `library` (block path)" % i)
+        lines = spec.get("lines") or []
+        if not isinstance(lines, list):
+            raise OpError("spec.lines must be a list of [from, to] pairs")
+        for i, pair in enumerate(lines):
+            if not (isinstance(pair, (list, tuple)) and len(pair) == 2):
+                raise OpError("spec.lines[%d] must be a [from, to] pair" % i)
+        spec.setdefault("name", name)
+        bridge.session.start()
+        result = bridge.session.call_json("aib_build_from_spec", json.dumps(spec),
+                                          str(bridge.results_dir), timeout=880.0)
+        try:
+            png = bridge.results_dir / (str(spec["name"]) + ".png")
+            bridge.session.call_json("aib_model_snapshot", str(spec["name"]),
+                                     str(png), timeout=180.0)
+            result["png"] = str(png)
+        except Exception:
+            pass
+        return result
     if kind == "copy":
         source = bridge.model_path
         if not source or not Path(source).is_file():
@@ -227,7 +263,7 @@ def _model_build(bridge: Bridge, args: Dict[str, Any]) -> Dict[str, Any]:
         shutil.copy2(source, target)
         return {"kind": "copy", "model": name, "file": str(target), "source": str(source)}
     if kind not in ("bridge", "rectifier"):
-        raise OpError("kind must be 'bridge', 'rectifier' or 'copy', got %r" % kind)
+        raise OpError("kind must be 'bridge', 'rectifier', 'spec' or 'copy', got %r" % kind)
 
     bridge.session.start()
     if kind == "bridge":

@@ -30,8 +30,8 @@ dev = ["pytest>=7"]
 aibridge = "aibridge.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/your-name/ai-simulink-bridge"
-Documentation = "https://github.com/your-name/ai-simulink-bridge/blob/main/docs/tutorial.zh.md"
+Homepage = "https://github.com/ajdkkf2/ai-simulink-bridge"
+Documentation = "https://github.com/ajdkkf2/ai-simulink-bridge/blob/main/docs/tutorial.zh.md"
 
 [tool.setuptools]
 package-dir = { "" = "src" }

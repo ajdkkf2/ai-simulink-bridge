@@ -29,7 +29,7 @@
 前置：Windows + MATLAB（Simulink + Simscape Electrical）+ Python 3.9–3.12。
 
 ```powershell
-git clone <this repo> ai-simulink-bridge
+git clone https://github.com/ajdkkf2/ai-simulink-bridge.git ai-simulink-bridge
 cd ai-simulink-bridge
 powershell -NoProfile -ExecutionPolicy Bypass -File .\setup_env.ps1
 
